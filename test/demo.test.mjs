@@ -134,6 +134,25 @@ test('Demo: Partien mit Eingabe enden, falsche Eingaben bekommen eine Meldung', 
   assert.deepEqual(netz.versuche, [])
 })
 
+test('Demo: Uebung mit festem Startwert, nur mitspielend, ohne Netz', async () => {
+  const netz = ohneNetz()
+  try {
+    const l = lokalerSpielleiter({ pause: 0, denkzeit: [0, 0], startwert: 99 })
+    assert.throws(() => l.partie({ name: 'Alex', zuschauen: true, uebung: true }), /selbst/)
+    const z = zufall(4)
+    const antworte = klicker(l, z)
+    let letzter = null
+    l.an('status', (st) => { letzter = st })
+    const st = l.partie({ name: 'Alex', uebung: true })
+    assert.equal(st.uebung, true); assert.equal(st.rolle, 'schueler')
+    for (let i = 0; i < 2000 && letzter?.phase !== 'ende'; i++) { await antworte(); await new Promise((f) => setTimeout(f, 0)) }
+    assert.equal(letzter.phase, 'ende')
+    assert.equal(l.partie({ name: 'Alex' }).uebung, false)
+    l.beenden()
+  } finally { netz.zurueck() }
+  assert.deepEqual(netz.versuche, [])
+})
+
 test('Seite fuer Pages: nur Browser-Module, kein node:, alle Importe innerhalb der Seite, Pfade relativ', () => {
   const ziel = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-seite-'))
   try {

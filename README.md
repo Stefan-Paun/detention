@@ -51,6 +51,8 @@ npm start
 
 Dann [http://localhost:4800](http://localhost:4800) öffnen, Namen eintippen, **Mitspielen**. Mit **Nur zuschauen** spielen sieben Figuren ohne dich. Beenden mit `Strg+C`.
 
+**Zum ersten Mal?** **Erklär’s mir (Übung)** startet eine geführte Partie mit Skript-Figuren und festem Startwert: Du bist Schüler, in Nacht 1 gibt es eine deutliche Tintenspur und Zeugen, und zu jedem neuen Ereignis erscheint einmal ein kurzer Tipp (Plätze, Spurrichtung, Spurentafel, Abstimmung). Die Übung kostet nichts, ruft keine KI auf und schreibt keine Hefte. Die Tipps lassen sich oben mit **Tipps** abschalten; welche schon kamen, merkt sich der Browser, eine neue Übung fängt wieder von vorn an. Ohne Browser: `curl -X POST -H 'content-type: application/json' -d '{"name":"Alex","uebung":true}' localhost:4800/partie`.
+
 **Ohne Schlüssel ausprobieren:** `npm start -- --skript` startet dieselbe Oberfläche mit einfachen Skript-Figuren. Die reden Unsinn, aber du siehst das Spiel, kostenlos.
 
 **5. Was es kostet**
