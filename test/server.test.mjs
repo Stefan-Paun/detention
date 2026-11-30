@@ -294,3 +294,42 @@ test('Server: eine abgelehnte neue Partie (doppelter Name) laesst die laufende P
     assert.ok(ev.length > 0)
   } finally { await s.schliessen() }
 })
+
+test('Server: Uebungspartie (Issue #15) laeuft mit Skript-Gehirnen bis zum Ende, ohne Fabrik und ohne Hefte', async () => {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-srv-uebung-'))
+  const hefte = hefteSpeicher({ ordner })
+  let aufrufe = 0
+  const teuer = (name, rolle, opts) => { aufrufe++; return fabrik(name, rolle, opts) }   // stuende fuer Claude
+  const s = erstelleServer({ gehirnFabrik: teuer, hefte, port: 0, pause: 0, startwert: 7 })
+  const port = await s.starten()
+  try {
+    const zuschauend = await post(port, '/partie', { name: 'Alex', zuschauen: true, uebung: true })
+    assert.equal(zuschauend.status, 400)
+    const { status, body } = await post(port, '/partie', { name: 'Alex', uebung: true, besetzung: ['Mira', 'Jonas', 'Lea'] })
+    assert.equal(status, 200)
+    assert.equal(body.uebung, true); assert.equal(body.hefte, false)
+    assert.equal(body.rolle, 'schueler', 'fester Startwert der Uebung, nicht der des Servers')
+    assert.equal(Object.keys(body.figuren).length, 7, 'Besetzung wird in der Uebung ignoriert')
+    const ev = await sse(port, (l) => l.some((e) => e.art === 'status' && e.daten?.phase === 'ende'), {
+      auf: async (e) => {
+        const w = e.art === 'warte' ? e.daten : e.art === 'status' ? e.daten?.warte : null
+        if (!w) return
+        if (w.art === 'sagen') await post(port, '/aktion', { art: 'sagt', text: 'Ich stand bei den Pulten.' })
+        else if (w.art === 'stimme') await post(port, '/aktion', { fuer: w.optionen[0] })
+        else if (w.art === 'nacht') await post(port, '/aktion', { platz: 'Pulte' })
+        else if (w.art === 'untersuchen') await post(port, '/aktion', { ort: null })
+        else if (w.art === 'zeigen') await post(port, '/aktion', { zeigen: false })
+      }, zeit: 15000,
+    })
+    assert.equal(s.partie().phase, 'ende')
+    assert.ok(ev.some((e) => e.art === 'tippt'), 'Skript-Figuren zeigen „überlegt“')
+    assert.ok(ev.filter((e) => e.art === 'status' && e.daten).every((e) => e.daten.uebung === true && e.daten.hefte === false))
+    await new Promise((f) => setTimeout(f, 50))
+    assert.ok(!ev.some((e) => e.art === 'hefte'))
+    assert.equal(aufrufe, 0, 'die Gehirnfabrik (Claude) wird nie gefragt')
+    assert.deepEqual(fs.readdirSync(ordner), [], 'kein Heft geschrieben')
+    // Danach eine normale Partie: wieder mit Fabrik und ohne Uebungs-Kennzeichen
+    const normal = await post(port, '/partie', { zuschauen: true })
+    assert.equal(normal.body.uebung, false); assert.ok(aufrufe > 0)
+  } finally { await s.schliessen(); fs.rmSync(ordner, { recursive: true, force: true }) }
+})

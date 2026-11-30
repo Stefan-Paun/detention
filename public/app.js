@@ -5,6 +5,7 @@ import { layout, zeichneFigur, klasseAnimator, waehleSchreck } from './klasse.js
 import { tonAnlage } from './ton.js'
 import { starteEditor, besetzung } from './editor.js'
 import { farbeFuer } from './besetzung.js'
+import { tutorial, hinweisSchluessel, warteSchluessel } from '../spiel/tutorial.mjs'
 
 const $ = (id) => document.getElementById(id)
 // Demo ohne Server: auf GitHub Pages (jeder Host ausser localhost) oder mit ?demo=1. Dann spielt
@@ -38,16 +39,17 @@ const ton = tonAnlage()
 let schreckeBenutzt = []
 
 // --- Einstellungen: Ton, Schrecken, Daemmerung (nur fuer diesen Browser gemerkt) ------------
-const einstellungen = { ton: false, schrecken: true, daemmerung: false }
+const einstellungen = { ton: false, schrecken: true, daemmerung: false, tipps: true }
 try { Object.assign(einstellungen, JSON.parse(localStorage.getItem('nachsitzen.einstellungen') || '{}')) } catch {}
 einstellungen.ton = false   // Ton braucht immer einen Klick (Browser-Regel)
 function zeigeEinstellungen() {
-  for (const k of ['ton', 'schrecken', 'daemmerung']) $(`r-${k}`).setAttribute('aria-pressed', String(einstellungen[k]))
+  for (const k of ['ton', 'schrecken', 'daemmerung', 'tipps']) $(`r-${k}`).setAttribute('aria-pressed', String(einstellungen[k]))
   document.body.classList.toggle('daemmerung', einstellungen.daemmerung)
-  try { localStorage.setItem('nachsitzen.einstellungen', JSON.stringify({ schrecken: einstellungen.schrecken, daemmerung: einstellungen.daemmerung })) } catch {}
+  try { localStorage.setItem('nachsitzen.einstellungen', JSON.stringify({ schrecken: einstellungen.schrecken, daemmerung: einstellungen.daemmerung, tipps: einstellungen.tipps })) } catch {}
 }
 $('r-ton').onclick = () => { einstellungen.ton = !einstellungen.ton; if (einstellungen.ton && !einstellungen.daemmerung) ton.einschalten(); else ton.ausschalten(); zeigeEinstellungen() }
 $('r-schrecken').onclick = () => { einstellungen.schrecken = !einstellungen.schrecken; zeigeEinstellungen() }
+$('r-tipps').onclick = () => { einstellungen.tipps = !einstellungen.tipps; zeigeEinstellungen() }
 $('r-daemmerung').onclick = () => { einstellungen.daemmerung = !einstellungen.daemmerung; if (einstellungen.daemmerung) ton.ausschalten(); else if (einstellungen.ton) ton.einschalten(); zeigeEinstellungen(); zeigeSzene() }
 zeigeEinstellungen()
 
@@ -60,6 +62,21 @@ function vielleichtErschrecken() {
     if (status?.warte || status?.phase === 'ende' || einstellungen.daemmerung) return
     schreckeBenutzt.push(art); szene.erschrecke(art); ton.klang('schreck')
   }, 1500 + Math.random() * 3000)
+}
+
+// --- Tutorial: in der Uebungspartie je ein Tipp pro Ereignisart/Eingabe, einmal (spiel/tutorial.mjs) ---
+// Welche Tipps schon kamen, merkt sich der Browser, damit ein Neuladen sie nicht wiederholt.
+// Eine neue Uebung faengt wieder von vorn an.
+const TUTORIAL_SPEICHER = 'nachsitzen.tutorialGesehen'
+let uebungAktiv = false
+let tour = tutorial(ladeGesehen())
+function ladeGesehen() { try { return JSON.parse(localStorage.getItem(TUTORIAL_SPEICHER) || '[]') } catch { return [] } }
+function tipp(schluessel) {
+  if (!uebungAktiv || !einstellungen.tipps || (!status?.spieler && schluessel !== 'start')) return
+  const text = tour.naechster(schluessel)
+  if (!text) return
+  regie(text, 'tipp')
+  try { localStorage.setItem(TUTORIAL_SPEICHER, JSON.stringify(tour.gesehen())) } catch {}
 }
 
 function leeresWissen(nacht) { return { nacht, plaetze: {}, behauptet: {}, zettel: null, spur: null, staub: new Set(), durchgang: new Set(), zeilen: [], funde: [], opfer: null } }
@@ -153,6 +170,7 @@ function zeigeEreignis(e) {
     case 'niemand': regie(`Niemand kommt in den Keller${e.gleichstand ? ' (Gleichstand)' : ''}.`); break
     case 'ende': regie(e.sieger === 'schueler' ? `Die Schüler haben gewonnen. Der Schatten war ${e.schatten}.` : `Der Schatten hat gewonnen. Es war ${e.schatten}.`, 'ende'); ton.klang(e.sieger === 'schueler' ? 'ende-schueler' : 'ende-schatten'); break
   }
+  tipp(hinweisSchluessel(e, ich))
   zeigeTafel()
 }
 
@@ -311,6 +329,7 @@ function zeigeWarte(w) {
   const sagen = $('sagen'), wahl = $('wahl'), hinweis = $('hinweis')
   sagen.hidden = true; wahl.hidden = true; wahl.innerHTML = ''
   if (!w) { hinweis.textContent = status?.spieler && status.phase !== 'ende' ? 'Die anderen reden …' : ''; return }
+  tipp(warteSchluessel(w))
   if (w.art === 'sagen') {
     hinweis.textContent = w.pflicht ? 'Sag einen Satz zum Anfang.' : 'Du bist dran. Sag etwas oder schweig.'
     const an = $('an'); an.innerHTML = '<option value="">an alle</option>'
@@ -364,19 +383,22 @@ $('schweigen').onclick = () => sende({ art: 'schweigt' })
 
 // --- Start und Verbindung --------------------------------------------------------------
 function frisch() { hoechsteNr = -1; verlauf.innerHTML = ''; tippende = new Map(); karten = { privat: null, morgen: null }; wissen = leeresWissen(0); pulte = null; sprecher = null; schreckeBenutzt = []; $('meinerolle').textContent = '' }
-async function starten(zuschauen) {
+// uebung: gefuehrte Partie mit Skript-Figuren und Tipps (kostet nichts, schreibt keine Hefte)
+async function starten(zuschauen, uebung = false) {
   const name = $('name').value.trim()
   if (!zuschauen && !name) { $('name').focus(); return }
+  const neueTour = () => { uebungAktiv = uebung; $('r-tipps').hidden = !uebung; if (uebung) { tour = tutorial([]); try { localStorage.removeItem(TUTORIAL_SPEICHER) } catch {} } }
   if (DEMO) {
-    try { (await lokal()).partie({ name, zuschauen }) } catch (f) { alert(f.message); return }
-    frisch()
+    let d
+    try { d = (await lokal()).partie({ name, zuschauen, uebung }) } catch (f) { alert(f.message); return }
+    frisch(); neueTour(); status = d
     $('start').hidden = true; $('raum').hidden = false; $('eingabe').hidden = zuschauen
     return
   }
-  const r = await fetch('/partie', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, zuschauen, besetzung: besetzung() }) })
+  const r = await fetch('/partie', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(uebung ? { name, uebung: true } : { name, zuschauen, besetzung: besetzung() }) })
   const d = await r.json()
   if (d && d.fehler) { alert(d.fehler); return }
-  frisch()
+  frisch(); neueTour()
   $('start').hidden = true; $('raum').hidden = false; $('eingabe').hidden = zuschauen
   verbinde()
 }
@@ -384,11 +406,12 @@ async function starten(zuschauen) {
 if (!DEMO) starteEditor({ onAenderung: (ok) => { for (const b of document.querySelectorAll('#startform button[type="submit"], #zuschauen')) b.disabled = !ok } }).catch(() => {})
 $('startform').onsubmit = (ev) => { ev.preventDefault(); starten(false) }
 $('zuschauen').onclick = () => starten(true)
+$('uebung').onclick = () => starten(false, true)
 $('neu').onclick = () => { $('raum').hidden = true; $('eingabe').hidden = true; $('start').hidden = false; $('neu').hidden = true; quelle?.close(); quelle = null; leiter?.beenden() }
 
 // Was mit jeder Nachricht passiert, egal ob sie vom Server-Stream oder vom lokalen Spielleiter kommt
 const EMPFANG = {
-  status: (s) => { status = s; if (!status) return; zeigeKlasse(); zeigeTafel(); zeigeWarte(status.warte) },
+  status: (s) => { status = s; if (!status) return; uebungAktiv = !!s.uebung; $('r-tipps').hidden = !uebungAktiv; zeigeKlasse(); zeigeTafel(); zeigeWarte(status.warte) },
   ereignis: (e) => zeigeEreignis(e),
   tippt: (d) => zeigeTippt(d.von, d.fertig),
   warte: (w) => zeigeWarte(w),
