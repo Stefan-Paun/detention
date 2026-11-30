@@ -86,4 +86,7 @@ test('Tutorial: Zustand je Hinweis einmal, Unsinn aus dem Speicher wird ignorier
   assert.equal(t.naechster(null), null)
   assert.deepEqual(t.gesehen().sort(), ['nacht', 'start'])
   assert.deepEqual(tutorial('kaputt').gesehen(), [])
+  assert.deepEqual(tutorial(['toString', '__proto__']).gesehen(), [])
+  assert.equal(t.naechster('constructor'), null)
+  assert.equal(hinweisSchluessel({ art: 'toString' }), null); assert.equal(warteSchluessel({ art: 'constructor' }), null)
 })

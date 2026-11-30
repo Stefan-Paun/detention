@@ -34,30 +34,32 @@ export const HINWEISE = {
   'ende': 'Die Partie ist vorbei. Unter „Die Wahrheit“ siehst du alle Rollen und wer jede Nacht wo stand. Jetzt kannst du eine echte Partie starten.',
 }
 
+const gibt = (k) => typeof k === 'string' && Object.hasOwn(HINWEISE, k)
+
 // Welcher Hinweis gehoert zu diesem Ereignis aus Sicht von `ich`? -> Schluessel oder null.
 // Private Dinge anderer (Beobachtungen, die Rolle einer anderen Figur) bekommen keinen Hinweis.
 export function hinweisSchluessel(e, ich = null) {
   if (!e || typeof e.art !== 'string') return null
   if (e.art === 'rolle') return ich && e.name === ich ? 'rolle' : null
   if (e.art === 'beobachtung') return ich && e.wer === ich ? 'beobachtung' : null
-  if (e.art === 'fund') return HINWEISE[`fund:${e.typ}`] ? `fund:${e.typ}` : null
-  return HINWEISE[e.art] ? e.art : null
+  if (e.art === 'fund') return gibt(`fund:${e.typ}`) ? `fund:${e.typ}` : null
+  return gibt(e.art) ? e.art : null
 }
 
 // Welcher Hinweis gehoert zu dieser offenen Eingabe (status.warte)? -> Schluessel oder null.
 export function warteSchluessel(w) {
   if (!w || typeof w.art !== 'string') return null
   if (w.art === 'sagen') return w.pflicht ? 'warte:sagen-pflicht' : 'warte:sagen'
-  return HINWEISE[`warte:${w.art}`] ? `warte:${w.art}` : null
+  return gibt(`warte:${w.art}`) ? `warte:${w.art}` : null
 }
 
 // Kleiner Zustand: welche Hinweise schon gezeigt wurden. `gesehen` ist eine Liste von Schluesseln
 // (so steht sie in localStorage). naechster(schluessel) liefert den Text genau einmal, sonst null.
 export function tutorial(gesehen = []) {
-  const schon = new Set(Array.isArray(gesehen) ? gesehen.filter((s) => typeof s === 'string' && s in HINWEISE) : [])
+  const schon = new Set(Array.isArray(gesehen) ? gesehen.filter(gibt) : [])
   return {
     naechster(schluessel) {
-      if (!schluessel || schon.has(schluessel) || !(schluessel in HINWEISE)) return null
+      if (!gibt(schluessel) || schon.has(schluessel)) return null
       schon.add(schluessel)
       return HINWEISE[schluessel]
     },
