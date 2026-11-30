@@ -387,7 +387,7 @@ function frisch() { hoechsteNr = -1; verlauf.innerHTML = ''; tippende = new Map(
 async function starten(zuschauen, uebung = false) {
   const name = $('name').value.trim()
   if (!zuschauen && !name) { $('name').focus(); return }
-  const neueTour = () => { uebungAktiv = uebung; if (uebung) { tour = tutorial([]); try { localStorage.removeItem(TUTORIAL_SPEICHER) } catch {} } }
+  const neueTour = () => { uebungAktiv = uebung; $('r-tipps').hidden = !uebung; if (uebung) { tour = tutorial([]); try { localStorage.removeItem(TUTORIAL_SPEICHER) } catch {} } }
   if (DEMO) {
     let d
     try { d = (await lokal()).partie({ name, zuschauen, uebung }) } catch (f) { alert(f.message); return }
@@ -411,7 +411,7 @@ $('neu').onclick = () => { $('raum').hidden = true; $('eingabe').hidden = true; 
 
 // Was mit jeder Nachricht passiert, egal ob sie vom Server-Stream oder vom lokalen Spielleiter kommt
 const EMPFANG = {
-  status: (s) => { status = s; if (!status) return; uebungAktiv = !!s.uebung; zeigeKlasse(); zeigeTafel(); zeigeWarte(status.warte) },
+  status: (s) => { status = s; if (!status) return; uebungAktiv = !!s.uebung; $('r-tipps').hidden = !uebungAktiv; zeigeKlasse(); zeigeTafel(); zeigeWarte(status.warte) },
   ereignis: (e) => zeigeEreignis(e),
   tippt: (d) => zeigeTippt(d.von, d.fertig),
   warte: (w) => zeigeWarte(w),
