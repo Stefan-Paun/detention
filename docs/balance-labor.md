@@ -1,5 +1,7 @@
 # Balance-Labor: was die aktuellen Regeln aushalten
 
+> **Stand der Zahlen:** gemessen vor dem Tagesereignis „Stromausfall“ (#10, 10 % der Tage). Seither nicht neu gemessen; `npm run labor` rechnet die Tabelle neu.
+
 Gemessen mit `node tools/labor.mjs` (Standard: 2000 Skript-Partien je Variante, Startwerte 1–2000) und zur Kontrolle ein zweites Mal mit `--startwert 2001`. Angegeben ist die **Siegquote des Schattens** mit Wilson-Intervall (95 %). Ein Unterschied zur Basis gilt nur als belegt, wenn sich die Intervalle nicht überlappen.
 
 | Variante | Startwerte 1–2000 | gegen Standard | Startwerte 2001–4000 |

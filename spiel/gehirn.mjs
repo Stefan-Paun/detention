@@ -10,7 +10,7 @@ import { SCHATTEN, SCHLUESSEL, PETZE } from './rollen.mjs'
 import { ORT_NAMEN, KLASSENBUCH, bei, behauptungAus, VORTEILE } from './welt.mjs'
 import { eintragBauen } from './hefte.mjs'
 import { kennung, MITGELIEFERT, pruefeOderWirf } from './figurenschema.mjs'
-import { figurFelder, gruppeText } from './figurentext.mjs'
+import { figurFelder, gruppeText, bereinige } from './figurentext.mjs'
 
 const HIER = path.dirname(fileURLToPath(import.meta.url))
 const SYSTEM_VORLAGE = fs.readFileSync(path.join(HIER, '..', 'prompts', 'system.md'), 'utf8')
@@ -80,9 +80,20 @@ export function ladeFigur(name) {
 
 // --- Prompt ------------------------------------------------------------------------------
 
+// Feste Vorgeschichte (figuren/*.json, Feld `kennt`): nur Saetze ueber Mitspieler, die in dieser Partie
+// wirklich im Raum sind. Der Mensch wird nicht erwaehnt, auch wenn er zufaellig wie eine Figur heisst.
+export function kenntText(figur, mitspieler, spieler = null) {
+  const kennt = figur?.kennt && typeof figur.kennt === 'object' ? figur.kennt : {}
+  const zeilen = mitspieler
+    .filter((n) => n !== figur.name && n !== spieler && typeof kennt[n] === 'string')
+    .map((n) => `- ${bereinige(n, 20)}: ${bereinige(kennt[n], 200)}`)
+  return zeilen.length ? `## Was du über die anderen weißt (in deinen eigenen Worten: eure Vorgeschichte, sie sagt nichts über die Rollen in dieser Nacht)\n${zeilen.join('\n')}\n\n` : ''
+}
+
 export function systemPrompt(figur, rolle, mitspieler, spieler, heft = '') {
   const anzahl = mitspieler.length >= 4 ? mitspieler.length : 7   // ohne Angabe: die bisherige Besetzung
   const ersetze = {
+    kennt: kenntText(figur, mitspieler, spieler),
     heft: heft ? `## Dein Heft (aus früheren Nächten; das sind deine echten Erinnerungen, nutze sie)\n${heft}\n` : '',
     ...figurFelder(figur),
     gruppe: gruppeText(anzahl),
@@ -118,7 +129,9 @@ export function verlaufAlsText(ereignisse, ich) {
       case 'verschwunden': zeilen.push(`[Morgen ${e.nacht}] ${e.text}`); break
       case 'fund': zeilen.push(`[Morgen ${e.nacht}, Fund für alle sichtbar] ${e.text}`); break
       case 'zettel': zeilen.push(`[Morgen ${e.nacht}] Ein Zettel liegt unter der Tür, alle lesen ihn: „${e.text}“`); break
-      case 'hausmeister': case 'glocke': zeilen.push(`[Morgen ${e.nacht}] ${e.text}`); break
+      case 'hausmeister': case 'glocke': case 'stromausfall': zeilen.push(`[Morgen ${e.nacht}] ${e.text}`); break
+      case 'licht': zeilen.push(`[Gespräch] ${e.text}`); break
+      case 'im-dunkeln': zeilen.push(`[${fremd(e.wer, ich) ? `Nur ${e.wer} weiß das] Die Stimme im Dunkeln eben war ${e.wer}.` : 'Nur du weißt das] Die Stimme im Dunkeln eben warst du.'}`); break
       case 'untersucht': zeilen.push(`${e.von === ich ? 'Du untersuchst' : `${e.von} untersucht`} ${e.ort === KLASSENBUCH ? 'das Klassenbuch' : `den Platz ${bei(e.ort)}`}.`); break
       case 'ergebnis': zeilen.push(`[${fremd(e.wer, ich) ? `Nur ${e.wer} weiß das` : 'Nur du weißt das'}] ${e.text}`); break
       case 'diskussion': zeilen.push(`[Gespräch, Runde ${e.runde}${e.von ? ` von ${e.von}` : ''}]`); break
@@ -183,8 +196,12 @@ export function claudeGehirn(figur, rolle, { anfrage, mitspieler, spieler = null
     const petzeAktiv = extra.petzeAktiv !== false
     const tools = werkzeuge(phase, rolle, andere, { verwischen: !!extra.verwischen, petzeAktiv })
     const nachricht = `Was du bisher mitbekommen hast:\n${verlaufAlsText(sicht, name)}\n\nNoch im Raum: ${lebende.join(', ')}.\n${AUFGABE[phase]}`
-    const verwerfe = (grund) => { log(`${name}: ${grund}, Rückfall`); return rueckfall(phase, andere, petzeAktiv) }
-    const eigeneLetzte = sicht.findLast((x) => x.art === 'sagt' && x.von === name)?.text ?? letzte
+    // Im Stromausfall verriete ein Name im Terminal-Log den Sprecher: dann ohne Namen loggen
+    const imDunkeln = phase === 'diskussion' && sicht.findLast((x) => x.art === 'stromausfall' || x.art === 'licht' || x.art === 'nacht')?.art === 'stromausfall'
+    const wer = imDunkeln ? 'eine Figur im Dunkeln' : name
+    const verwerfe = (grund) => { log(`${wer}: ${grund}, Rückfall`); return rueckfall(phase, andere, petzeAktiv) }
+    const meineDunklen = new Set(sicht.filter((x) => x.art === 'im-dunkeln' && x.wer === name).map((x) => x.sagt))   // eigene Saetze im Dunkeln
+    const eigeneLetzte = sicht.findLast((x) => x.art === 'sagt' && (x.von === name || meineDunklen.has(x.nr)))?.text ?? letzte
     // Hoechstens zwei Anfragen: die zweite nur, wenn der Waechter die erste Aeusserung verwirft.
     for (let versuch = 1; ; versuch++) {
       let erg
@@ -199,7 +216,7 @@ export function claudeGehirn(figur, rolle, { anfrage, mitspieler, spieler = null
           const pruefung = pruefeSprechen(roh, { eigeneLetzte })
           if (!pruefung.ok) {
             if (versuch >= 2) return verwerfe(pruefung.grund)
-            log(`${name}: ${pruefung.grund}, frage noch einmal`)
+            log(`${wer}: ${pruefung.grund}, frage noch einmal`)
             continue
           }
           const text = satzende(pruefung.text, 400)
