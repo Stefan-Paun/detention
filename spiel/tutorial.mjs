@@ -23,6 +23,7 @@ export const HINWEISE = {
   'zettel': 'Ein Zettel unter der Tür nennt einen Platz, an dem der Schatten nicht stand. Wer dort war, ist entlastet.',
   'hausmeister': 'Der Hausmeister kommt: Heute gibt es nur eine Gesprächsrunde. Sag gleich, was du weißt.',
   'glocke': 'Die Glocke: Heute wird offen abgestimmt. Jeder sieht sofort, wer für wen stimmt.',
+  'stromausfall': 'Stromausfall: In der ersten Gesprächsrunde siehst du nicht, wer spricht, und die anderen sehen es bei dir auch nicht. Erst am Ende unter „Die Wahrheit“ steht, wer was gesagt hat.',
   'diskussion': 'Jetzt redet ihr. Jeder sagt, wo er stand. Rechts unter „Was jeder behauptet“ siehst du, ob das zu dem passt, was du sicher weißt: ✓ stimmt, ⚠ Widerspruch.',
   'warte:sagen': 'Sag, wo du standest und was du gesehen hast. Mit „zu …“ sprichst du jemanden direkt an. Schweigen geht auch, macht aber verdächtig.',
   'warte:untersuchen': 'Einmal am Tag (höchstens dreimal pro Partie) darfst du einen Platz oder das Klassenbuch untersuchen. Alle sehen, was du dir ansiehst, aber nur du das Ergebnis.',
@@ -49,6 +50,7 @@ export function hinweisSchluessel(e, ich = null) {
 // Welcher Hinweis gehoert zu dieser offenen Eingabe (status.warte)? -> Schluessel oder null.
 export function warteSchluessel(w) {
   if (!w || typeof w.art !== 'string') return null
+  if (w.art === 'sagen' && w.dunkel) return null   // im Stromausfall gibt es kein „zu …“; der Tipp kommt in der naechsten Runde
   if (w.art === 'sagen') return w.pflicht ? 'warte:sagen-pflicht' : 'warte:sagen'
   return gibt(`warte:${w.art}`) ? `warte:${w.art}` : null
 }

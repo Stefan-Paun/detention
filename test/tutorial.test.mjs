@@ -70,6 +70,8 @@ test('Tutorial: Hinweise nennen keine Figuren und keine Rollen anderer, Eingaben
   }
   assert.equal(warteSchluessel({ art: 'sagen', pflicht: true }), 'warte:sagen-pflicht')
   assert.equal(warteSchluessel({ art: 'sagen', pflicht: false }), 'warte:sagen')
+  assert.equal(warteSchluessel({ art: 'sagen', pflicht: false, dunkel: true }), null, 'im Stromausfall gibt es kein „zu …“')
+  assert.equal(hinweisSchluessel({ art: 'stromausfall' }), 'stromausfall')
   for (const art of ['nacht', 'untersuchen', 'zeigen', 'stimme']) assert.equal(warteSchluessel({ art }), `warte:${art}`)
   assert.equal(warteSchluessel(null), null); assert.equal(warteSchluessel({ art: 'quatsch' }), null)
   assert.equal(hinweisSchluessel({ art: 'fund', typ: 'unbekannt' }), null)

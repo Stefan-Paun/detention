@@ -384,8 +384,10 @@ test('Server: Uebungspartie (Issue #15) laeuft mit Skript-Gehirnen bis zum Ende,
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-srv-uebung-'))
   const hefte = hefteSpeicher({ ordner })
   let aufrufe = 0
+  const gezaehlt = []
+  const statistik = { anhaengen: (z) => { gezaehlt.push(z); return true }, lesen: () => gezaehlt }
   const teuer = (name, rolle, opts) => { aufrufe++; return fabrik(name, rolle, opts) }   // stuende fuer Claude
-  const s = erstelleServer({ gehirnFabrik: teuer, hefte, port: 0, pause: 0, startwert: 7 })
+  const s = erstelleServer({ gehirnFabrik: teuer, hefte, statistik, port: 0, pause: 0, startwert: 7 })
   const port = await s.starten()
   try {
     const zuschauend = await post(port, '/partie', { name: 'Alex', zuschauen: true, uebung: true })
@@ -413,6 +415,7 @@ test('Server: Uebungspartie (Issue #15) laeuft mit Skript-Gehirnen bis zum Ende,
     assert.ok(!ev.some((e) => e.art === 'hefte'))
     assert.equal(aufrufe, 0, 'die Gehirnfabrik (Claude) wird nie gefragt')
     assert.deepEqual(fs.readdirSync(ordner), [], 'kein Heft geschrieben')
+    assert.deepEqual(gezaehlt, [], 'die Uebung zaehlt nicht in der Statistik')
     // Danach eine normale Partie: wieder mit Fabrik und ohne Uebungs-Kennzeichen
     const normal = await post(port, '/partie', { zuschauen: true })
     assert.equal(normal.body.uebung, false); assert.ok(aufrufe > 0)

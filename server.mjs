@@ -142,9 +142,9 @@ export function erstelleServer({ gehirnFabrik, hefte = null, figuren: eigene = n
   }
 
   // Nach dem Ende einer Mitspiel-Partie eine Zeile in partien.jsonl; der Browser bekommt die Bilanz im Status.
-  // Zuschauer-Partien zaehlen nicht. Ein Schreibfehler stoert die Partie nicht.
+  // Zuschauer- und Uebungspartien zaehlen nicht. Ein Schreibfehler stoert die Partie nicht.
   function statistikSchreiben(sp) {
-    if (!statistik || sp !== spiel || sp.zuschauen) return
+    if (!statistik || sp !== spiel || sp.zuschauen || sp.uebung) return
     try {
       if (!statistik.anhaengen(partieZeile(sp.p.ereignisse, sp.spieler))) return
       sp.bilanz = bilanzSatz(auswerten(statistik.lesen()))
