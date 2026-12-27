@@ -4,7 +4,7 @@ Werwolf-artiges Spiel: Stefan + sechs Claude-Figuren (Mira, Jonas, Lea, Tarik, N
 
 ## Befehle
 
-- `npm test`: alles ohne Netz (Regeln, Gehirn mit Fake-API, Kosten, Simulation). Exit-Code prüfen.
+- `npm test`: alles ohne Netz (Regeln, Gehirn mit Fake-API, Kosten, Simulation). Exit-Code prüfen. Auf GitHub läuft dasselbe bei Push auf main und bei Pull Requests mit Node 20 und 22 (`.github/workflows/test.yml`).
 - `npm run simuliere`: Partien mit Skript-Gehirnen, kostet nichts.
 - `npm run labor`: Regelvarianten in je 2000 Skript-Partien vergleichen (Tabelle + `ausgabe/labor.html`, kostet nichts). Befund in `docs/balance-labor.md`.
 - `npm run statistik`: Siege nach Rolle aus `partien.jsonl` im Datenordner (eine Zeile je Mitspiel-Partie, `spiel/statistik.mjs` rein und browsertauglich, `spiel/partienspeicher.mjs` schreibt).
