@@ -13,6 +13,7 @@ import { ORT_NAMEN, KLASSENBUCH } from '../spiel/welt.mjs'
 import { pruefeName, KI_FIGUREN, ZUSCHAUER_ERSATZ } from '../spiel/name.mjs'
 import { AUSSEHEN, SPIELER_AUSSEHEN } from '../spiel/demofiguren.mjs'
 import { tempoPause, tempoMs, mitBremse, tempoAktion, istTempoAktion } from '../spiel/tempo.mjs'
+import { UEBUNG_STARTWERT } from '../spiel/tutorial.mjs'
 
 const schlafe = (ms) => new Promise((f) => setTimeout(f, ms))
 
@@ -30,7 +31,7 @@ export function lokalerSpielleiter({ pause = 900, denkzeit = [400, 1100], startw
     rollen: spiel.zuschauen || spiel.p.phase === 'ende' ? spiel.p.rollen : null,
     figuren: spiel.figuren, warte: spiel.mensch?.wartetAuf() ?? null, orte: ORT_NAMEN, klassenbuch: KLASSENBUCH, hefte: false, hefteGeschrieben: false,
     geist: !!spiel.spieler && !spiel.p.lebende.includes(spiel.spieler), untersuchungenUebrig: spiel.spieler ? P.untersuchungenUebrig(spiel.p, spiel.spieler) : null,
-    demo: true, tempo: spiel.tempo, pausiert: spiel.pausiert,
+    demo: true, uebung: !!spiel.uebung, tempo: spiel.tempo, pausiert: spiel.pausiert,
   }
   // Wie im Server: Zuschauer und Geister sehen alles, der Spieler nur, was seine Figur sehen darf
   const sichtbar = (sp, e) => sp.zuschauen || e.sichtbar.includes(sp.spieler) || !sp.p.lebende.includes(sp.spieler)
@@ -46,15 +47,18 @@ export function lokalerSpielleiter({ pause = 900, denkzeit = [400, 1100], startw
     return { ...g, abend: h(g.abend), nacht: g.nacht, diskussion: h(g.diskussion), abstimmung: h(g.abstimmung) }
   }
 
-  function partie({ name, zuschauen } = {}) {
+  // uebung: wie im Server fester Startwert (spiel/tutorial.mjs), damit Nacht 1 gut lesbar ist; nur mitspielend
+  function partie({ name, zuschauen, uebung } = {}) {
+    uebung = uebung === true
+    if (uebung && zuschauen) throw new Error('Die Übung spielst du selbst mit')
     const spieler = zuschauen ? null : pruefeName(name)
     const namen = [...KI_FIGUREN, zuschauen ? ZUSCHAUER_ERSATZ : spieler]
     if (new Set(namen.map((n) => n.toLowerCase())).size !== namen.length) throw new Error('Der Name ist schon vergeben')
-    const sw = startwert ?? Date.now()
+    const sw = uebung ? UEBUNG_STARTWERT : startwert ?? Date.now()
     const z = zufall(sw)
     const p = P.neuePartie(namen, z, { spieler })
     const figuren = Object.fromEntries(namen.map((n) => [n, n === spieler ? SPIELER_AUSSEHEN : AUSSEHEN[n]]))
-    const sp = { p, spieler, zuschauen: !!zuschauen, mensch: null, figuren, beendet: false, startwert: sw, tempo: 'normal', pausiert: false }
+    const sp = { p, spieler, zuschauen: !!zuschauen, uebung, mensch: null, figuren, beendet: false, startwert: sw, tempo: 'normal', pausiert: false }
     const melde = meldeFuer(sp)
     const mitPetze = !!P.petze(p)
     const gehirne = {}

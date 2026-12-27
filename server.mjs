@@ -24,6 +24,8 @@ import { figurenSpeicher } from './spiel/figurenspeicher.mjs'
 import { pruefeFigur, kennung, MAX_EIGENE, GRENZEN } from './spiel/figurenschema.mjs'
 import { browserModule } from './tools/seite.mjs'
 import { protokollText } from './spiel/protokoll.mjs'
+import { skriptGehirn } from './spiel/skriptgehirne.mjs'
+import { UEBUNG_STARTWERT } from './spiel/tutorial.mjs'
 
 const HIER = path.dirname(fileURLToPath(import.meta.url))
 let browserDateien = null   // Set der Module aus spiel/, die der Browser laden darf (tools/seite.mjs)
@@ -73,7 +75,7 @@ export function erstelleServer({ gehirnFabrik, hefte = null, figuren: eigene = n
     verschwunden: spiel.p.verschwunden, spieler: spiel.spieler, zuschauen: spiel.zuschauen, sieger: spiel.p.sieger,
     rolle: spiel.spieler ? spiel.p.rollen[spiel.spieler] : null,
     rollen: spiel.zuschauen || spiel.p.phase === 'ende' ? spiel.p.rollen : null,
-    figuren: spiel.figuren, warte: spiel.mensch?.wartetAuf() ?? null, orte: ORT_NAMEN, klassenbuch: KLASSENBUCH, hefte: !!hefte, hefteGeschrieben: spiel.hefteGeschrieben,
+    figuren: spiel.figuren, warte: spiel.mensch?.wartetAuf() ?? null, orte: ORT_NAMEN, klassenbuch: KLASSENBUCH, hefte: !!hefte && !spiel.uebung, hefteGeschrieben: spiel.hefteGeschrieben, uebung: spiel.uebung,
     geist: !!spiel.spieler && !spiel.p.lebende.includes(spiel.spieler), untersuchungenUebrig: spiel.spieler ? P.untersuchungenUebrig(spiel.p, spiel.spieler) : null,
     bilanz: spiel.bilanz ?? null, tempo: spiel.tempo, pausiert: spiel.pausiert,
   }
@@ -100,20 +102,26 @@ export function erstelleServer({ gehirnFabrik, hefte = null, figuren: eigene = n
     })
   }
 
-  function neuePartie({ name, zuschauen, besetzung }) {
+  // uebung: gefuehrte Uebungspartie (Issue #15) mit Skript-Gehirnen statt gehirnFabrik, den sechs
+  // mitgelieferten Figuren und festem Startwert: keine KI-Aufrufe, keine Kosten, keine Hefte.
+  function neuePartie({ name, zuschauen, besetzung, uebung }) {
+    uebung = uebung === true
+    if (uebung && zuschauen) throw new Error('Die Übung spielst du selbst mit')
     const spieler = zuschauen ? null : pruefeName(name)
-    const ki = besetzen(besetzung)
+    const ki = besetzen(uebung ? undefined : besetzung)
     const namen = [...ki.map((f) => f.name), zuschauen ? ZUSCHAUER_ERSATZ : spieler]
     if (new Set(namen.map((n) => n.toLowerCase())).size !== namen.length) throw new Error('Der Name ist schon vergeben')
-    const sw = startwert ?? Date.now()
+    const sw = uebung ? UEBUNG_STARTWERT : startwert ?? Date.now()
     const z = zufall(sw)
     const p = P.neuePartie(namen, z, { spieler })
     const datenVon = Object.fromEntries(ki.map((f) => [f.name, f]))
     const figuren = Object.fromEntries(namen.map((n) => [n, n === spieler ? { haut: '#f1cfb0', haar: '#2b2118', frisur: 'wuschel', shirt: '#bd93f9' } : (datenVon[n] ?? ladeFigur(n)).aussehen]))
     const gehirne = {}
-    const meins = { p, spieler, zuschauen: !!zuschauen, mensch: null, figuren: figuren, gehirne, hefteGeschrieben: false, beendet: false, startwert: sw, tempo: 'normal', pausiert: false }
+    const meins = { p, spieler, zuschauen: !!zuschauen, uebung, mensch: null, figuren: figuren, gehirne, hefteGeschrieben: false, beendet: false, startwert: sw, tempo: 'normal', pausiert: false }
+    const mitPetze = !!P.petze(p)
     for (const n of namen) {
       if (n === spieler) { meins.mensch = browserGehirn(n, p.rollen[n], { sende }); gehirne[n] = meins.mensch }
+      else if (uebung) gehirne[n] = mitTippen(skriptGehirn(n, p.rollen[n], z, { mitPetze }), n, meins)
       else {
         const g = gehirnFabrik(n, p.rollen[n], { mitspieler: namen, spieler, zufall: z, heft: hefte ? hefte.alsText(n) : '', figur: datenVon[n] ?? ladeFigur(n) })
         gehirne[n] = mitBremse(mitTippen(g, n, meins), meins)   // erst die Pause abwarten, dann "tippt" und Aufruf
@@ -146,7 +154,7 @@ export function erstelleServer({ gehirnFabrik, hefte = null, figuren: eigene = n
 
   // Nach dem Ende schreibt jede KI-Figur in ihr Heft (ein Aufruf pro Figur); der Browser bekommt die Eintraege.
   async function hefteSchreiben(sp) {
-    if (!hefte || sp !== spiel) return
+    if (!hefte || sp !== spiel || sp.uebung) return
     const z = P.zusammenfassung(sp.p)
     const eintraege = {}
     for (const [n, g] of Object.entries(sp.gehirne)) {
