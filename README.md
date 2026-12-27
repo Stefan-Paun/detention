@@ -29,7 +29,7 @@ Nachsitzen läuft nur auf deinem Rechner. Die Figuren denken mit Claude; dafür 
 
 ```
 git clone https://github.com/Stefan-Paun/detention.git
-cd nachsitzen
+cd detention
 ```
 
 Es gibt nichts zu installieren: keine Abhängigkeiten, kein Build.
