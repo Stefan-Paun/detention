@@ -52,9 +52,12 @@ function verboten(p) {
     if (!P.holbar(p).includes(n)) l.push([`Schatten darf ${n} nicht holen`, () => P.schattenWaehlt(p, n, true)])
   }
   l.push(['Schluessel prueft sich selbst', () => P.schluesselPrueft(p, k)], ['Petze fragt nach sich selbst', () => P.petzePrueft(p, x)])
+  // Ausgeschiedene Rollen handeln nicht mehr, auch nicht mit einem gueltigen Ziel
+  if (!P.lebt(p, k)) l.push(['ausgeschiedener Schluesseltraeger prueft', () => P.schluesselPrueft(p, a)])
+  if (x && !P.lebt(p, x)) l.push(['ausgeschiedene Petze fragt', () => P.petzePrueft(p, a)])
   if (p.verwischtBenutzt) l.push(['zweites Verwischen', () => P.schattenWaehlt(p, P.holbar(p)[0], true)])
   if (!P.petzeAktiv(p) || p.petzeWahl) l.push(['Petze ist nicht dran', () => P.petzePrueft(p, p.lebende.find((n) => n !== x))])
-  if (p.phase === 'nacht' && p.lebende.some((n) => !p.plaetze[n])) l.push(['Morgen zu frueh', () => P.morgen(p)])
+  if (p.phase === 'nacht' && (!p.nachtwahl || (P.lebt(p, k) && !p.pruefung) || (P.petzeAktiv(p) && !p.petzeWahl) || p.lebende.some((n) => !p.plaetze[n]))) l.push(['Morgen zu frueh', () => P.morgen(p)])
   if (p.phase === 'abstimmung' && p.lebende.some((n) => !(n in p.stimmen))) l.push(['Abstimmung zu frueh geschlossen', () => P.abstimmungSchliessen(p)])
   return l
 }

@@ -9,7 +9,7 @@ import { zufall } from '../spiel/zufall.mjs'
 import * as P from '../spiel/partie.mjs'
 import { GLEICHSTAND, abweichungen } from '../spiel/regeln.mjs'
 import { SCHATTEN } from '../spiel/rollen.mjs'
-import { ORT_NAMEN, KLASSENBUCH, bei } from '../spiel/welt.mjs'
+import { ORTE, ORT_NAMEN, KLASSENBUCH, bei } from '../spiel/welt.mjs'
 import { spieleBisZumEnde } from '../spiel/schleife.mjs'
 import { ALLE_NAMEN } from './balance.mjs'
 
@@ -102,6 +102,20 @@ const SICHT = {
   stimme: (l) => (l.offen ? 'raum' : 'von'),       // geheim, ausser die Glocke hat gelaeutet
 }
 
+// Welche Felder eine Ereignisart tragen darf (zusaetzlich zu GRUNDFELDER). Ein neues Feld in einem oeffentlichen Ereignis
+// koennte etwas Privates verraten, darum auch hier: bewusst eintragen, sonst schlaegt Eigenschaft 3 an.
+const GRUNDFELDER = ['nr', 'nacht', 'phase', 'art', 'sichtbar']
+const FELDER = {
+  start: ['text'], nacht: ['text'], verschwunden: ['name', 'ort', 'text'], fund: ['typ', 'ort', 'richtung', 'verwischt', 'text'],
+  zettel: ['ort', 'text'], hausmeister: ['text'], glocke: ['text'], stromausfall: ['text'], licht: ['text'], diskussion: ['runde', 'von'],
+  abstimmung: ['text', 'offen', 'stichwahl'], zettelwahl: ['stimmen'], eingesperrt: ['name', 'rolle', 'zaehler', 'los'], niemand: ['gleichstand', 'zaehler'],
+  ende: ['sieger', 'schatten', 'grund'], wahrheit: ['rollen', 'naechte', 'imDunkeln'],
+  sagt: ['von', 'an', 'text', 'behauptet', 'dunkel'], untersucht: ['von', 'ort'], beweis: ['von', 'ort', 'text'], schweigt: ['von'], stimme: ['von', 'fuer'],
+  rolle: ['name', 'rolle'], platz: ['wer', 'ort'], 'schatten-waehlt': ['wer', 'ziel', 'verwischt'], pruefung: ['wer', 'ziel', 'istSchatten'],
+  'petze-prueft': ['wer', 'ziel', 'rolle'], beobachtung: ['wer', 'typ', 'ort', 'name', 'namen', 'richtung', 'durchgang', 'text'],
+  ergebnis: ['wer', 'ort', 'name', 'platz', 'namen', 'durchgang', 'text'], 'im-dunkeln': ['wer', 'sagt'],
+}
+
 const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const gleicheMenge = (a, b) => gleich([...(a ?? [])].sort(), [...(b ?? [])].sort())
 const idx = (ort) => ORT_NAMEN.indexOf(ort)
@@ -109,6 +123,12 @@ const idx = (ort) => ORT_NAMEN.indexOf(ort)
 // Lage zweier Plaetze, absichtlich ohne die Hilfen aus welt.mjs nachgerechnet
 const seite = (von, ziel) => (idx(ziel) === idx(von) ? 'gleich' : idx(ziel) < idx(von) ? 'tuer' : 'fenster')
 const zwischen = (ort, a, b) => idx(ort) > Math.min(idx(a), idx(b)) && idx(ort) < Math.max(idx(a), idx(b))
+
+// Wen und welche Plaetze nennt ein Text? Der Text ist, was die Figuren lesen: Er darf nichts Falsches dazusagen.
+const maskiert = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const nenntNur = (text, namen, n) => gleicheMenge(Object.keys(n.plaetze).filter((x) => new RegExp(`(?<![\\p{L}\\p{N}])${maskiert(x)}(?![\\p{L}\\p{N}])`, 'u').test(text)), namen)
+const nurPlatz = (text, ort) => ORT_NAMEN.every((o) => o === ort || !text.includes(bei(o)))
+const beschreibung = (text, ort, feld) => text.toLowerCase().startsWith(ORTE[idx(ort)][feld].toLowerCase())
 
 // Stimmt eine Beobachtung? n = Eintrag aus p.naechte. Liefert null oder den Fehler.
 function beobachtungFalsch(e, n) {
@@ -119,11 +139,11 @@ function beobachtungFalsch(e, n) {
     case 'gesehen':
       if (e.name === e.wer || !e.ort || n.plaetze[e.name] !== e.ort) return `${e.name} stand nicht ${bei(e.ort)}`
       if (!nah(e.ort)) return `${e.ort} ist von ${hier} aus nicht zu sehen`
-      return e.text.includes(`${e.name} stand ${bei(e.ort)}`) ? null : 'der Text passt nicht zu den Feldern'
+      return e.text.includes(`${e.name} stand ${bei(e.ort)}`) && nenntNur(e.text, [e.name], n) ? null : 'der Text passt nicht zu den Feldern'
     case 'gesehen-alle': {
       const dort = andere.filter((x) => n.plaetze[x] === hier)
       if (hier !== 'Fenster' || e.ort !== hier || !gleicheMenge(e.namen, dort)) return 'am Fenster standen andere'
-      return (dort.length ? dort.every((x) => e.text.includes(x)) : e.text.includes('niemand')) ? null : 'der Text passt nicht zu den Feldern'
+      return nenntNur(e.text, dort, n) && e.text.includes('niemand') === !dort.length ? null : 'der Text passt nicht zu den Feldern'
     }
     case 'schritte': {
       const r = seite(hier, s)
@@ -146,8 +166,17 @@ function fundFalsch(e, n) {
     case 'spur':
       if (e.ort !== o) return 'die Spur beginnt nicht am Platz des Opfers'
       if (!!e.verwischt !== n.verwischt || e.richtung !== (n.verwischt ? null : richtung)) return 'die Richtung der Spur stimmt nicht'
-      return e.text.includes(n.opfer) && e.text.includes(n.verwischt ? 'verschmiert' : { gleich: 'am selben Platz', tuer: 'Richtung Tür', fenster: 'Richtung Fenster' }[r]) ? null : 'der Text passt nicht zu den Feldern'
-    case 'staub': return zwischen(e.ort, s, o) ? null : 'hier ist der Schatten nicht durchgegangen'
+      if (!nenntNur(e.text, [n.opfer], n) || !e.text.includes(bei(o)) || !nurPlatz(e.text, o)) return 'der Text passt nicht zu den Feldern'
+      if (!e.text.includes(n.verwischt ? 'verschmiert' : { gleich: 'am selben Platz', tuer: 'Richtung Tür', fenster: 'Richtung Fenster' }[r])) return 'der Text passt nicht zu den Feldern'
+      if (n.verwischt || r === 'gleich') return null
+      {
+        // Am Satzende stehen die moeglichen Plaetze: „…: Tür, Tafel oder Pulte.“
+        const genannt = e.text.slice(e.text.lastIndexOf(':') + 1).match(/\p{L}+/gu).filter((w) => w !== 'oder')
+        return gleicheMenge(genannt, ORT_NAMEN.filter((x) => seite(o, x) === r)) ? null : 'die Spur nennt falsche Plätze'
+      }
+    case 'staub':
+      if (!zwischen(e.ort, s, o)) return 'hier ist der Schatten nicht durchgegangen'
+      return beschreibung(e.text, e.ort, 'staub') ? null : 'der Text beschreibt einen anderen Platz'
     case 'notiz':
       if (e.richtung !== richtung) return 'die Notiz nennt die falsche Seite'
       return e.text.includes({ gleich: 'direkt neben mir', tuer: 'von der Tür her', fenster: 'vom Fenster her' }[r]) ? null : 'der Text passt nicht zu den Feldern'
@@ -158,13 +187,13 @@ function fundFalsch(e, n) {
 function ergebnisFalsch(e, n) {
   if (e.ort === KLASSENBUCH) {
     if (e.name === e.wer || !e.platz || n.plaetze[e.name] !== e.platz) return 'das Klassenbuch nennt einen falschen Platz'
-    return e.text.includes(`${e.name} – ${e.platz}`) ? null : 'der Text passt nicht zu den Feldern'
+    return e.text.includes(`${e.name} – ${e.platz}`) && nenntNur(e.text, [e.name], n) ? null : 'der Text passt nicht zu den Feldern'
   }
   if (idx(e.ort) < 0) return `unbekannter Ort „${e.ort}“`
   const dort = Object.keys(n.plaetze).filter((x) => n.plaetze[x] === e.ort)
   if (!gleicheMenge(e.namen, dort)) return `${bei(e.ort)} standen andere`
   if (e.durchgang !== zwischen(e.ort, n.plaetze[n.schatten], n.plaetze[n.opfer])) return 'der Durchgang stimmt nicht'
-  return (dort.length ? dort.every((x) => e.text.includes(x)) : e.text.includes('niemand')) && e.text.includes('Tintenpunkte') === e.durchgang ? null : 'der Text passt nicht zu den Feldern'
+  return nenntNur(e.text, dort, n) && e.text.includes('niemand') === !dort.length && e.text.includes('Tintenpunkte') === e.durchgang && beschreibung(e.text, e.ort, 'detail') ? null : 'der Text passt nicht zu den Feldern'
 }
 
 // Geht eine beendete Partie Ereignis fuer Ereignis durch und liefert [{ nr, text }] der verletzten
@@ -192,6 +221,8 @@ export function pruefePartie(p) {
       const soll = art === 'alle' ? p.namen : art === 'raum' ? l.lebende : [e[art]]
       const ist = p.namen.filter((n) => sichten[n].has(e))
       pruefe(3, gleicheMenge(ist, soll) && gleicheMenge(e.sichtbar, soll), `${wo}: sichtbar für ${ist.join(', ') || 'niemanden'}, erlaubt ist ${soll.join(', ')}`)
+      const fremd = Object.keys(e).filter((k) => !GRUNDFELDER.includes(k) && !FELDER[e.art].includes(k))
+      pruefe(3, !fremd.length, `${wo}: unbekannte Felder ${fremd.join(', ')}, bitte in FELDER einordnen`)
     }
 
     const nacht = p.naechte.find((n) => n.nacht === e.nacht)
@@ -206,6 +237,7 @@ export function pruefePartie(p) {
       case 'rolle': pruefe(4, e.rolle === p.rollen[e.name], `${wo}: falsche Rolle für ${e.name}`); break
       case 'nacht':
         pruefe(1, !vorbei(), `${wo}: es wird Nacht, obwohl die Partie entschieden ist`)
+        pruefe(1, !p.regeln.schlussNacht || e.nacht <= p.regeln.schlussNacht, `${wo}: nach der Schlussnacht ${p.regeln.schlussNacht} geht es weiter`)
         pruefe(7, !l.dunkel, `${wo}: nach dem Stromausfall kam kein Licht`)
         l.dunkel = false; l.offen = false
         heute = { platz: {}, wahl: null, beobachter: new Set(), spuren: 0, untersucht: new Set(), ergebnis: {}, gezeigt: new Set() }
@@ -221,7 +253,7 @@ export function pruefePartie(p) {
       case 'beobachtung': heute.beobachter.add(e.wer); wahr(beobachtungFalsch); break
       case 'verschwunden':
         wahr((e, n) => {
-          if (e.name !== n.opfer || e.ort !== n.plaetze[n.opfer] || !e.text.includes(e.name)) return 'Opfer oder Platz stimmen nicht'
+          if (e.name !== n.opfer || e.ort !== n.plaetze[n.opfer] || !nenntNur(e.text, [e.name], n) || !nurPlatz(e.text, e.ort)) return 'Opfer oder Platz stimmen nicht'
           if (n.schatten !== s || heute.wahl?.ziel !== n.opfer || !!heute.wahl?.verwischt !== n.verwischt) return 'die Nacht passt nicht zur Wahl des Schattens'
           if (!gleicheMenge(Object.entries(heute.platz).map(String), Object.entries(n.plaetze).map(String)) || !gleicheMenge(Object.keys(n.plaetze), l.lebende)) return 'die Nacht passt nicht zu den gewählten Plätzen'
           return gleicheMenge(heute.beobachter, l.lebende.filter((x) => x !== n.opfer)) ? null : 'nicht jede Figur außer dem Opfer hat etwas beobachtet'
@@ -236,19 +268,29 @@ export function pruefePartie(p) {
         l.lebende = l.lebende.filter((n) => n !== e.name); l.verschwunden.push(e.name)
         break
       case 'fund': if (e.typ === 'spur') heute.spuren += 1; wahr(fundFalsch); break
-      case 'zettel': wahr((e, n) => (idx(e.ort) < 0 || e.ort === n.plaetze[n.schatten] || !e.text.includes(bei(e.ort)) ? 'der Zettel lügt' : null)); break
+      case 'zettel': wahr((e, n) => (idx(e.ort) < 0 || e.ort === n.plaetze[n.schatten] || !e.text.includes(bei(e.ort)) || !nurPlatz(e.text, e.ort) ? 'der Zettel lügt' : null)); break
       case 'glocke': l.offen = true; break
       case 'stromausfall': l.dunkel = true; break
-      case 'licht': pruefe(7, l.dunkel, `${wo}: Licht ohne Stromausfall`); l.dunkel = false; break
+      case 'licht': {
+        pruefe(7, l.dunkel, `${wo}: Licht ohne Stromausfall`)
+        const danach = p.ereignisse[i + 1]
+        pruefe(7, danach?.art === 'abstimmung' || (danach?.art === 'diskussion' && danach.runde === 2), `${wo}: das Licht kommt mitten in der dunklen Runde`)
+        l.dunkel = false
+        break
+      }
       case 'diskussion':
+        pruefe(1, !vorbei(), `${wo}: es wird geredet, obwohl die Partie entschieden ist`)
         if (e.runde === 1) pruefe(4, heute.spuren === 1, `${wo}: ${heute.spuren} Tintenspuren statt einer`)
         else pruefe(7, !l.dunkel, `${wo}: Runde ${e.runde} beginnt ohne Licht`)
         break
-      case 'abstimmung': pruefe(7, !l.dunkel, `${wo}: Abstimmung ohne Licht`); break
+      case 'abstimmung':
+        pruefe(1, !vorbei(), `${wo}: es wird abgestimmt, obwohl die Partie entschieden ist`)
+        pruefe(7, !l.dunkel, `${wo}: Abstimmung ohne Licht`)
+        break
       case 'sagt':
         if (l.dunkel) {
           const { text, sichtbar, ...rest } = e    // der Satz selbst ist frei, der Rest darf niemanden verraten
-          pruefe(7, e.von === P.DUNKLE_STIMME && !Object.values(rest).some((w) => p.namen.includes(w)), `${wo}: im Dunkeln steht ein echter Name`)
+          pruefe(7, e.von === P.DUNKLE_STIMME && typeof e.dunkel === 'boolean' && !Object.values(rest).some((w) => p.namen.includes(w)), `${wo}: im Dunkeln steht ein echter Name`)
           pruefe(7, e.an == null, `${wo}: im Dunkeln wird jemand angesprochen`)
           pruefe(7, e.behauptet == null, `${wo}: im Dunkeln steht eine Behauptung`)
           const privat = p.ereignisse[i + 1]
@@ -298,6 +340,7 @@ export function pruefePartie(p) {
   const schluss = p.regeln.schlussNacht && p.nacht >= p.regeln.schlussNacht && p.ereignisse.some((e) => e.art === 'zettelwahl' && e.nacht === p.nacht)
   const sieger = !l.lebende.includes(s) ? 'schueler' : l.lebende.length <= 2 || schluss ? 'schatten' : null
   pruefe(1, sieger !== null && p.sieger === sieger, `Sieger ist „${p.sieger}“, nach Rollen und Lebenden wäre es „${sieger}“`)
+  pruefe(1, enden[0]?.grund === (vorbei() ? undefined : 'schluss'), `das Ende nennt den Grund „${enden[0]?.grund}“`)
 
   // 2: Jede Figur an genau einem Ort, und zwar dort, wo die Ereignisse sie hingebracht haben
   pruefe(2, gleicheMenge([...p.lebende, ...p.keller, ...p.verschwunden], p.namen), 'eine Figur fehlt oder steht doppelt')
