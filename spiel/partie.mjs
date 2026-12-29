@@ -106,6 +106,7 @@ export function imDunkeln(p) { return p.dunkel && p.phase === 'diskussion' && p.
 
 export function schweigen(p, von) {
   pruefePhase(p, 'abend', 'diskussion')
+  if (!lebt(p, von)) throw new Error(`${von} ist nicht im Raum`)
   melde(p, 'schweigt', { von }, imDunkeln(p) ? [von] : [...p.lebende])   // im Dunkeln merkt niemand, wer schweigt
 }
 
@@ -239,8 +240,8 @@ export function untersuchen(p, wer, ort) {
   if (!lebt(p, wer)) throw new Error(`${wer} ist nicht im Raum`)
   if (p.untersucht.includes(wer)) throw new Error(`${wer} hat heute schon untersucht`)
   if (!untersuchungenUebrig(p, wer)) throw new Error(`${wer} hat in dieser Partie schon ${p.regeln.maxUntersuchungen}-mal untersucht`)
-  p.untersuchungen[wer] = (p.untersuchungen[wer] || 0) + 1
   if (ort !== KLASSENBUCH && !istOrt(ort)) throw new Error(`Kein Ort: ${ort}`)
+  p.untersuchungen[wer] = (p.untersuchungen[wer] || 0) + 1
   p.untersucht.push(wer)
   const erg = untersuchung({ ort, ...p.letzteNacht, wer, zufall: p.zufall })
   p.ergebnisse[wer] = erg
