@@ -135,6 +135,7 @@ Die Hefte liegen außerhalb des Repos unter `~/.local/share/nachsitzen/hefte/`. 
 ```
 npm test                          # Tests ohne Netz: Regeln, Welt, Gehirn mit Fake-API, Server, Simulation, Petze (Sichtbarkeit, Balance), Figuren-Editor
 npm run simuliere                 # 100 Partien mit Skript-Gehirnen, Siegquoten
+npm run chaos -- 5000             # zufällige Partien, in denen keine Spielregel verletzt werden darf
 node tools/balance.mjs 2000 1     # Schatten-Siegquote für 4–8 Figuren, mit und ohne Petze
 npm run labor                     # Balance-Labor: Regelvarianten in je 2000 Skript-Partien, Tabelle + HTML-Bericht
 npm run spiele -- --zuschauen     # eine echte Partie im Terminal (kostet Cent)
